@@ -54,18 +54,16 @@ function updateActivePeople() {
 
 function getSunLongitude(jd) {
   const T = (jd - 2451545.0) / 36525.0;
-  let L0 = 280.46646 + 36000.76983 * T + 0.0003032 * T * T;
-  let M = 357.52911 + 35999.05029 * T - 0.0001537 * T * T;
-  let Mrad = M * Math.PI / 180.0;
-  let C = (1.914602 - 0.004817 * T - 0.0001537 * T * T) * Math.sin(Mrad)
-        + (0.019993 - 0.000101 * T) * Math.sin(2 * Mrad)
-        + 0.000289 * Math.sin(3 * Mrad);
-  let trueLong = L0 + C;
-  let omega = 125.04 - 1934.136 * T;
-  let lambda = trueLong - 0.00569 - 0.00478 * Math.sin(omega * Math.PI / 180.0);
-  lambda = lambda % 360;
-  if (lambda < 0) lambda += 360;
-  return lambda;
+  const L0 = 280.46646 + 36000.76983 * T + 0.0003032 * T * T;
+  const M = 357.52911 + 35999.05029 * T - 0.0001537 * T * T;
+  const Mrad = (M * Math.PI) / 180.0;
+  const C =
+    (1.914602 - 0.004817 * T - 0.000014 * T * T) * Math.sin(Mrad) +
+    (0.019993 - 0.000101 * T) * Math.sin(2 * Mrad) +
+    0.000289 * Math.sin(3 * Mrad);
+  const omega = 125.04 - 1934.136 * T;
+  let lambda = (L0 + C - 0.00569 - 0.00478 * Math.sin((omega * Math.PI) / 180.0)) % 360;
+  return lambda < 0 ? lambda + 360 : lambda;
 }
 
 function dateToJD(date) {
@@ -234,6 +232,11 @@ function getYearHolidayMeta(y) {
   const daysMeta = [];
   const metaMap = {};
 
+  const isLunarNewYearDay = (dateObj) => {
+    const l = solar2lunar(dateObj.getFullYear(), dateObj.getMonth() + 1, dateObj.getDate());
+    return Boolean(l && l.lMonth === 1 && l.lDay === 1 && !l.isLeap);
+  };
+
   for (let m = 1; m <= 12; m++) {
     const daysInMonth = new Date(y, m, 0).getDate();
     for (let d = 1; d <= daysInMonth; d++) {
@@ -242,109 +245,101 @@ function getYearHolidayMeta(y) {
       const lunar = solar2lunar(y, m, d);
       const dayOfWeek = dt.getDay(); // 0: Sun, 6: Sat
 
-      let name = '';
-      let isFixedHoliday = false;
-      let isSpringFestival = false;
-      let festivalName = '';
+      const isSpringEve = isLunarNewYearDay(new Date(y, m - 1, d + 1));
+      const isLittleSpringEve = isLunarNewYearDay(new Date(y, m - 1, d + 2));
+      const isDragonBoat = Boolean(lunar && lunar.lMonth === 5 && lunar.lDay === 5 && !lunar.isLeap);
+      const isMidAutumn = Boolean(lunar && lunar.lMonth === 8 && lunar.lDay === 15 && !lunar.isLeap);
+      const isSpringBreak = Boolean(lunar && lunar.lMonth === 1 && !lunar.isLeap && [1, 2, 3, 4].includes(lunar.lDay));
       const solarTerm = solarTerms[dateKey] || '';
 
-      // Check Chinese New Year eve: day before 正月初一
-      const tomorrow = new Date(y, m - 1, d + 1);
-      const lTomorrow = solar2lunar(tomorrow.getFullYear(), tomorrow.getMonth() + 1, tomorrow.getDate());
-      const isEve = (lTomorrow && lTomorrow.lMonth === 1 && lTomorrow.lDay === 1 && !lTomorrow.isLeap);
-
-      if (solarTerm) {
-        name = solarTerm;
-      }
-
+      let festivalName = '';
       if (m === 1 && d === 1) {
         festivalName = '元旦';
-        isFixedHoliday = true;
-      } else if (isEve) {
+      } else if (isLittleSpringEve) {
+        festivalName = '小年夜';
+      } else if (isSpringEve) {
         festivalName = '除夕';
-        isFixedHoliday = true;
-        isSpringFestival = true;
       } else if (lunar && lunar.lMonth === 1 && lunar.lDay === 1 && !lunar.isLeap) {
         festivalName = '春節';
-        isFixedHoliday = true;
-        isSpringFestival = true;
-      } else if (lunar && lunar.lMonth === 1 && !lunar.isLeap && [2, 3, 4].includes(lunar.lDay)) {
-        festivalName = `初${['', '', '二', '三', '四'][lunar.lDay]}`;
-        isFixedHoliday = true;
-        isSpringFestival = true;
+      } else if (isSpringBreak) {
+        festivalName = LUNAR_DAY_NAMES[lunar.lDay];
       } else if (m === 2 && d === 28) {
         festivalName = '和平紀念';
-        isFixedHoliday = true;
       } else if (m === 4 && d === 4) {
         festivalName = '兒童節';
-        isFixedHoliday = true;
       } else if (m === 5 && d === 1) {
         festivalName = '勞動節';
-        isFixedHoliday = true;
-      } else if (lunar && lunar.lMonth === 5 && lunar.lDay === 5 && !lunar.isLeap) {
+      } else if (isDragonBoat) {
         festivalName = '端午節';
-        isFixedHoliday = true;
-      } else if (lunar && lunar.lMonth === 8 && lunar.lDay === 15 && !lunar.isLeap) {
+      } else if (isMidAutumn) {
         festivalName = '中秋節';
-        isFixedHoliday = true;
       } else if (m === 9 && d === 28) {
         festivalName = '孔子誕辰';
-        isFixedHoliday = true;
       } else if (m === 10 && d === 10) {
         festivalName = '國慶日';
-        isFixedHoliday = true;
       } else if (m === 10 && d === 25) {
         festivalName = '光復節';
-        isFixedHoliday = true;
       } else if (m === 12 && d === 25) {
         festivalName = '行憲紀念';
-        isFixedHoliday = true;
       }
 
-      if (solarTerm === '清明') {
-        isFixedHoliday = true;
+      // Reference holiday name format (consistent with ref/script.js)
+      let refName = '';
+      if (m === 4 && d === 4) refName = '兒童節';
+      else if (solarTerm) refName = solarTerm;
+      else if (isDragonBoat) refName = '端午節';
+      else if (isMidAutumn) refName = '中秋節';
+      else if (isLittleSpringEve) refName = '小年夜';
+      else if (isSpringEve) refName = '除夕';
+      else if (isSpringBreak) refName = LUNAR_DAY_NAMES[lunar.lDay];
+      else if (lunar && lunar.lDay === 1) {
+        const prefix = (lunar.isLeap ? '閏' : '') + (LUNAR_MONTH_NAMES[lunar.lMonth] || `${lunar.lMonth}月`);
+        refName = `${prefix}${lunar.isBig ? '大' : '小'}`;
+      } else if (lunar) {
+        refName = LUNAR_DAY_NAMES[lunar.lDay] || `初${lunar.lDay}`;
       }
 
-      // 兒童節與清明節同日處理 (台灣紀念日及節日實施辦法)
-      if (solarTerms[`${y}-4-4`] === '清明') {
-        const dow44 = new Date(y, 3, 4).getDay();
-        if (dow44 === 4) {
-          if (m === 4 && d === 5) {
-            festivalName = '兒童節';
-            isFixedHoliday = true;
-          }
-        } else {
-          if (m === 4 && d === 3) {
-            festivalName = '兒童節';
-            isFixedHoliday = true;
-          }
-        }
+      // Display name for calendar cells
+      let displayName = '';
+      if (m === 4 && d === 4) {
+        displayName = '兒童節';
+      } else if (solarTerm) {
+        displayName = solarTerm;
+      } else if (festivalName) {
+        displayName = festivalName;
+      } else {
+        displayName = refName;
       }
 
-      // Display name priority
-      if (!name) {
-        if (festivalName) {
-          name = festivalName;
-        } else if (lunar && lunar.lDay === 1) {
-          const monthPrefix = (lunar.isLeap ? '閏' : '') + (LUNAR_MONTH_NAMES[lunar.lMonth] || `${lunar.lMonth}月`);
-          name = `${monthPrefix}${lunar.isBig ? '大' : '小'}`;
-        } else if (lunar) {
-          name = LUNAR_DAY_NAMES[lunar.lDay] || `初${lunar.lDay}`;
-        }
-      }
+      const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+      const isFixedHoliday =
+        (m === 1 && d === 1) ||
+        (m === 2 && d === 28) ||
+        (m === 4 && d === 4) ||
+        solarTerm === '清明' ||
+        (m === 5 && d === 1) ||
+        isDragonBoat ||
+        isMidAutumn ||
+        (m === 9 && d === 28) ||
+        (m === 10 && d === 10) ||
+        (m === 10 && d === 25) ||
+        (m === 12 && d === 25) ||
+        isLittleSpringEve ||
+        isSpringEve ||
+        isSpringBreak;
 
-      const isWeekend = (dayOfWeek === 0 || dayOfWeek === 6);
       const item = {
         dateKey,
         y, m, d,
         dayOfWeek,
-        name,
+        name: refName,
+        displayName,
         solarTerm,
         festivalName,
         lunar,
         isWeekend,
         isFixedHoliday,
-        isSpringFestival,
+        isSpringFestival: isLittleSpringEve || isSpringEve || isSpringBreak,
         isMakeup: false,
         isHoliday: isWeekend || isFixedHoliday
       };
@@ -353,37 +348,28 @@ function getYearHolidayMeta(y) {
     }
   }
 
-  // 補假規則：
-  // 週六逢例假日前一個上班日(週五)補假；週日逢例假日次一個上班日(週一)補假。
-  // 春節及除夕逢例假日，均於次一個上班日補假。
+  // Compensatory / substitute holidays for fixed holidays landing on weekends (aligned with ref/script.js)
   daysMeta.forEach((dm, idx) => {
-    if (dm.isFixedHoliday && dm.isWeekend) {
-      if (dm.dayOfWeek === 6 && !dm.isSpringFestival) {
-        let prevIdx = idx - 1;
-        while (prevIdx >= 0 && daysMeta[prevIdx].isHoliday) {
-          prevIdx--;
-        }
-        if (prevIdx >= 0) {
-          daysMeta[prevIdx].isHoliday = true;
-          daysMeta[prevIdx].isMakeup = true;
-        }
-      } else {
-        let nextIdx = idx + 1;
-        while (nextIdx < daysMeta.length && daysMeta[nextIdx].isHoliday) {
-          nextIdx++;
-        }
-        if (nextIdx < daysMeta.length) {
-          daysMeta[nextIdx].isHoliday = true;
-          daysMeta[nextIdx].isMakeup = true;
-        }
+    if (!dm.isFixedHoliday || !dm.isWeekend) return;
+    if (dm.dayOfWeek === 6 && idx > 0 && !daysMeta[idx - 1].isHoliday) {
+      daysMeta[idx - 1].isHoliday = true;
+      daysMeta[idx - 1].isMakeup = true;
+    } else if (dm.dayOfWeek === 0) {
+      let nextIdx = idx + 1;
+      while (nextIdx < daysMeta.length && daysMeta[nextIdx].isHoliday) nextIdx++;
+      if (nextIdx < daysMeta.length) {
+        daysMeta[nextIdx].isHoliday = true;
+        daysMeta[nextIdx].isMakeup = true;
       }
     }
   });
-    // 跨年補假：若隔年元旦（1月1日）適逢週六，則當年12月31日（週五）補假
+
+  // If next year's New Year's Day (Jan 1) falls on a Saturday, Dec 31 is a compensatory holiday
   if (new Date(y + 1, 0, 1).getDay() === 6 && daysMeta.length > 0) {
     daysMeta[daysMeta.length - 1].isHoliday = true;
     daysMeta[daysMeta.length - 1].isMakeup = true;
   }
+
   yearHolidayMetaCache[y] = { daysMeta, metaMap };
   return yearHolidayMetaCache[y];
 }
@@ -458,7 +444,7 @@ function getDayDetails(y, m, d) {
   const dm = metaMap[`${realY}-${realM}-${realD}`];
   if (!dm) return { displayName: '', fullTitle: '', isSolarTerm: false, isFestival: false };
 
-  let displayName = dm.name;
+  let displayName = dm.displayName || dm.name;
   if (dm.isMakeup && !dm.solarTerm && !dm.festivalName) {
     displayName = '補假';
   }
